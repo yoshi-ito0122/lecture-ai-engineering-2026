@@ -4,33 +4,158 @@
 
 <!-- アカウント ID・メールアドレス・トークン・パスワード・画面の URL は書かないでください。`aws sts get-caller-identity` の `Arn` にはメールアドレスが含まれるので貼りません。plan は、problem.md の STEP 3 の手順 5 のコマンド（`terraform show -no-color day7.tfplan | sed ...`）の結果から貼ります。終わらなかった STEP は、空欄のままでかまいません。 -->
 
+
 - STEP 3 の plan の最後の行：
+  Plan: 36 to add, 0 to change, 0 to destroy.
+
 - STEP 3 の plan のうち、`aws_lambda_function.chat` のブロック（`# aws_lambda_function.chat will be created` の行から、対応する `}` まで）：
 
 ```text
+  # aws_lambda_function.chat will be created
+  + resource "aws_lambda_function" "chat" {
+      + architectures                  = (known after apply)
+      + arn                            = (known after apply)
+      + code_sha256                    = (known after apply)
+      + filename                       = "./.build/chat_lambda.zip"
+      + function_name                  = "simplechat-chat"
+      + handler                        = "index.lambda_handler"
+      + id                             = (known after apply)
+      + invoke_arn                     = (known after apply)
+      + last_modified                  = (known after apply)
+      + memory_size                    = 128
+      + package_type                   = "Zip"
+      + publish                        = false
+      + qualified_arn                  = (known after apply)
+      + qualified_invoke_arn           = (known after apply)
+      + region                         = "us-east-1"
+      + reserved_concurrent_executions = -1
+      + response_streaming_invoke_arn  = (known after apply)
+      + role                           = (known after apply)
+      + runtime                        = "python3.14"
+      + signing_job_arn                = (known after apply)
+      + signing_profile_version_arn    = (known after apply)
+      + skip_destroy                   = false
+      + source_code_hash               = "97za2F2JQ5p2DkQFhVZZKgsRebHPG5rElraaqnXIPoM="
+      + source_code_size               = (known after apply)
+      + tags_all                       = {
+          + "Environment" = "Dev"
+          + "ManagedBy"   = "Terraform"
+          + "Project"     = "simplechat"
+        }
+      + timeout                        = 30
+      + version                        = (known after apply)
 
+      + environment {
+          + variables = {
+              + "MODEL_ID"                = "us.amazon.nova-lite-v1:0"
+              + "SHARED_BEDROCK_ROLE_ARN" = "arn:aws:iam::<ACCOUNT_ID>:role/simplechat-shared-bedrock"
+            }
+        }
+
+      + ephemeral_storage (known after apply)
+
+      + logging_config (known after apply)
+
+      + tracing_config (known after apply)
+    }
 ```
 
 - STEP 4 の apply の最後の行：
+  Apply complete! Resources: 36 added, 0 changed, 0 destroyed.
 - STEP 4 の `cloudfront_distribution_id`：
+  EPWHIEOLKV4ZT
+  
+
 - STEP 5 のログイン前の API の結果（`curl` の 1 行目）：
+  HTTP/2 401
+
 - STEP 5 の Lambda のログ（STEP 5 の手順 7 のコマンドで表示された行）：
 
 ```text
-
+2026-12-03T10:46:25.025000+00:00 2026/12/03/[$LATEST]b6e661a2e168474181242f2d5eff95dc Using model: us.amazon.nova-lite-v1:0
+2026-12-03T10:46:26.018000+00:00 2026/12/03/[$LATEST]b6e661a2e168474181242f2d5eff95dc Bedrock response: {"output": {"message": {"content": [{"text": "物理的AIとは、仮想環境だけでなく、実世界の物理的空間において動作するAIシステムのことです。センサーやアクチュエータを用いて、周囲の環境を感知し、直接操作を行う能力を持ち、ロボットや自動運転車などのアプリケーションで活用されています。より安全で効率的なAIの実現を目指しています。"}], "role": "assistant"}}, "stopReason": "end_turn", "usage": {"inputTokens": 16, "outputTokens": 83, "totalTokens": 99, "cacheReadInputTokenCount": 0, "cacheWriteInputTokenCount": 0}}
+2026-12-03T10:46:26.026000+00:00 2026/12/03/[$LATEST]b6e661a2e168474181242f2d5eff95dc REPORT RequestId: 168ea9e2-4624-40e7-9324-ee1176895860 Duration: 2935.96 ms    Billed Duration: 3294 ms     Memory Size: 128 MB     Max Memory Used: 90 MB  Init Duration: 357.42 ms
 ```
 
-- 気づき・疑問：
+- 気づき・疑問：Terraformを用いて、AWSサービスを組み合わせたAIチャットアプリを構築できることがわかり、感動した。
+CloudWatchのログから、トークン数、実行時間、メモリ使用量を定量的に把握できることも興味深かった。
+今後、実装AIと検証AIを独立した役割として配置し、人間による承認を組み込むことで、安全性を確保しながらデプロイを自動化できるのではないかと考えた。
 
 ## 宿題
 
 <!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
 
-- どこまで進んだか：基礎 / 実装 / 発展1 / 発展2
+- どこまで進んだか：基礎
+
 - やったこと：
+  Terraformを用いてAWS上にAIチャットアプリを構築し、
+  ログイン、質問への回答、未認証アクセスの拒否、
+  Lambdaの実行ログを確認した。
+
 - 基礎の記録（動作・公開範囲・構成・月額試算。実装・発展1・発展2 は下の欄に書きます）：
+  【動作】
+  - 実行日時：2026年12月3日 19:46（JST）
+  - 使用モデル：us.amazon.nova-lite-v1:0
+  - 入力トークン数：16
+  - 出力トークン数：83
+  - 合計トークン数：99
+  - Lambda実行時間：2935.96 ms
+  - 課金対象時間：3294 ms
+  - 割り当てメモリ：128 MB
+  - 最大使用メモリ：90 MB
+
+  【公開範囲】
+  - 画面：CloudFront経由でアクセス可能。
+  - S3：直接のパブリックアクセスは禁止。
+  - 認証：Cognitoに登録された利用者のみログイン可能。
+  - サインアップ：一般利用者による新規登録は不可。
+  - API：認証されていないアクセスはHTTP 401で拒否。
+  - 未認証ではLLMへの質問・回答生成はできない。
+
+  【構成】
+  - CloudFront：aws_cloudfront_distribution.website
+  - S3：aws_s3_bucket.website
+  - Cognito：aws_cognito_user_pool.chatbot
+  - API Gateway：aws_api_gateway_rest_api.chatbot
+  - Lambda：aws_lambda_function.chat
+  - IAM：aws_iam_role.chat_lambda
+  - CloudWatch Logs：aws_cloudwatch_log_group.chat_lambda
+  - Bedrock：Lambdaの環境変数MODEL_IDでNova Liteを指定。
+  - Terraform管理対象リソース：36個
+  - データソース：8個
+
+  【月額試算】
+  - 利用者：100人
+  - 1人あたりの質問数：10回／日
+  - 月間利用日数：20日
+  - 月間質問数：20,000回
+  - 入力単価：0.06 USD／100万トークン
+  - 出力単価：0.24 USD／100万トークン
+  - 月間入力トークン数：320,000
+  - 月間出力トークン数：1,660,000
+  - 入力費用：0.0192 USD
+  - 出力費用：0.3984 USD
+  - 月額推論費用：0.4176 USD
+  - 参照先：https://aws.amazon.com/bedrock/pricing/
+
+  無料利用枠適用前の推論費用として試算した。
+  Lambda、API Gateway、CloudFront、S3、
+  CloudWatch Logs等の費用は含まない。
+  また、会話履歴の増加によって費用も増加する。
+
+
 - AI ツールを使った箇所と、自分で確かめた範囲：
+  ChatGPTを用いて作業手順、Terraformのplan、
+  AWSリソース構成、ログの内容、月額費用を確認した。
+  コマンドの実行、デプロイの判断、ブラウザでの動作確認、
+  未認証アクセスの検証は自ら行う。
+
 - 気づき・疑問：
+    少ない費用でAIチャットアプリをクラウド上に
+  構築・運用できる可能性があることに驚いた。
+  利用状況を定量的に把握し、性能や費用に応じて
+  LLMを選択することも重要だと感じた。
+
 
 ### 実装 の記録
 
