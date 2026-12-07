@@ -159,12 +159,62 @@ CloudWatchのログから、トークン数、実行時間、メモリ使用量�
 
 ### 実装 の記録
 
-<!-- 実装まで進んだら書きます。 -->
-
 - 変更したところと理由：
+  terraform.tfvarsのmodel_idをNova Liteから
+  Nova Microへ変更する。
+  モデル変更による回答内容、トークン数、
+  実行時間の違いを確認するため。
+
 - plan の差分（最後の行と、変わるリソース）：
+  Plan: 0 to add, 1 to change, 0 to destroy.
+  aws_lambda_function.chatの環境変数MODEL_IDのみ変更。
+  us.amazon.nova-lite-v1:0
+  → us.amazon.nova-micro-v1:0
+  意図しない変更や削除がないことを確認し、applyする。
+  Apply complete! Resources: 0 added, 1 changed, 0 destroyed.
+
 - 変更の前後の結果（同じ質問での違い）：
+  質問：Physical AIとは何ですか？ 100文字程度で説明してください。
+
+  | 項目 | Lite（変更前） | Micro（変更後） | Lite（切り戻し後） |
+  |---|---:|---:|---:|
+  | 入力トークン数 | 16 | 16 | 16 |
+  | 出力トークン数 | 83 | 68 | 94 |
+  | 合計トークン数 | 99 | 84 | 110 |
+  | 実行時間(ms) | 2935.96 | 3135.03 | 2797.32 |
+  | 課金対象時間(ms) | 3294 | 3514 | 3119 |
+  | 最大使用メモリ(MB) | 90 | 90 | 90 |
+
+  Nova Liteは応用事例まで含めた回答であり、
+  Nova Microは基本的な仕組みを簡潔に説明した。
+  今回の測定では、軽量モデルのMicroの方が
+  実行時間が若干長かった。
+
+  Nova Microは出力トークン数が約18％少なかったが、
+  軽量モデルであるにもかかわらず、
+  今回の実測では実行時間が約7％長かったことが興味深かった。
+
+  なお今回、測定回数が少ないので、性能差は断定していません。
+
 - 戻し方と、戻した結果：
+  terraform.tfvarsのmodel_idをNova Liteに戻した。
+  terraform planで差分を確認した。
+
+  Plan: 0 to add, 1 to change, 0 to destroy.
+
+  Lambdaの環境変数MODEL_IDのみの変更であることを
+  確認してからapplyした。
+
+  Apply complete! Resources: 0 added, 1 changed, 0 destroyed.
+
+  terraform output model_idおよびCloudWatchの
+  実行ログから、Nova Liteに戻ったことを確認した。
+
+  しかし、変更前と同一モデル、同一質問でありながら、
+  Physical AIの解釈そのものが異なる回答となった。
+
+  変更前は「実世界で動作するAI」として説明されたが、
+  切り戻し後は「人工知能と物理学を融合させた研究分野」として説明された。
 
 ### 発展1 の記録
 
