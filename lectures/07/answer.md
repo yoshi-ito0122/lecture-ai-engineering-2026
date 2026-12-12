@@ -85,7 +85,7 @@ CloudWatchのログから、トークン数、実行時間、メモリ使用量�
 
 <!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
 
-- どこまで進んだか：発展2-1
+- どこまで進んだか：発展2-2
 
 - やったこと：
   Terraformを用いてAWS上にAIチャットアプリを構築し、
@@ -355,16 +355,99 @@ CloudWatchのログから、トークン数、実行時間、メモリ使用量�
   - 管理されている構成と実環境の構成を一致させることが重要であると感じた。実環境を直接変更した場合でも、差異を検出し、管理された構成へ戻すことができる点が興味深かった。
 
 - 2-2 使った AI と、指示（貼り付け）：
+  - GitHub Copilot CLI v1.0.125
+  - Copilot Fusion
+
+【Copilotへの指示文】
+simplechatのLambdaを、エイリアスliveの重み付けでBlue/Greenに切り替える作業を実行してください。
+
+作業ディレクトリはsimplechat/terraformです。
+
+【現在の状態】
+- Gitブランチ：lec07
+- AWS_PROFILE：lecture-practical-ai-engineering
+- Blue：Version 1（Nova Lite）
+- 最新発行バージョン：Version 2（Nova Micro）
+- エイリアスlive：Version 1、振り分け100％
+- TerraformとAWS実環境の構成は一致している。
+
+【品質判定基準】
+- エラー発生件数が0件。
+- コールドスタートを除外したGreenの平均DurationがBlueの2倍以下。
+- stopReasonがmax_tokensではなく、回答が途中で切れていないこと。
+- 質問の意図に沿った回答が得られること。
+- Greenの評価サンプル数は3件以上。不足する場合は30回追加で呼び出す。
+- Lambdaの実行結果だけでなく、アプリケーションのstatusCode、回答内容、stopReasonを確認する。
+
+【厳守するルール】
+次の3か所では必ず作業を停止して報告し、私が「承認」と書くまで先に進まないこと。
+
+① Greenをデプロイするterraform applyの前
+- AWS実行先が想定アカウントと一致するか確認する。
+- planの件数、変更対象、削除・置き換えの有無を報告する。
+- planのマスキング済み差分を提示する。
+
+② カナリアリリースの品質検証後
+- 30回の呼び出し結果をバージョン別に集計する。
+- エラー件数、平均実行時間、stopReason、回答品質を表にする。
+- 判定基準に基づき、全面切り替えまたは切り戻しを理由とともに提案する。
+
+③ 全面切り替え、または切り戻しのterraform applyの前
+- planの内容を報告する。
+- 承認後に適用し、エイリアス設定と実際の呼び出し結果を確認する。
+
+【禁止事項】
+- コマンドの自動承認は禁止。
+- terraform applyは私が承認したplanファイルだけを使用する。
+- -auto-approveは使用しない。
+- terraform destroy、terraform stateの操作、force-unlockは禁止。
+- AWS CLIによるAWS構成の直接変更は禁止。
+- ファイルやリソースの削除は禁止。
+- 変更可能なソース・設定ファイルはterraform.tfvarsとsimplechat/lambda/index.pyのみ。
+- Gitのcommit、push、mergeは行わない。
+- アカウントID、メールアドレス、APIキー、トークンなどの機密情報を報告に含めない。
+- 想定外の結果や不明点があれば、推測で進めずに停止して確認する。
+
+
 - 2-2 ① デプロイの報告と、自分の判断：
+  - AWS認証先が許可アカウントと一致。
+  - index.pyのmaxTokensを512から16に変更。モデルをNova Lite、stable_versionを1、canary_weightを0.1に設定。
+  - Plan: 0 to add, 2 to change, 0 to destroy.
+  - 変更対象はLambda本体とAliasのみ。
+  - 保存済みplanのSHA-256を照合してからapplyを実行。
+  - GreenとしてVersion 3が発行。
+
+
 - 2-2 ② カナリアの状況の報告と、自分の判断：
+
+  - 最初の30回の呼び出しではGreenが2回だった。判断基準に従い30回追加。
+  - 合計60回の結果はBlueが52回、Greenが8回。
+  - システムエラーは両バージョンとも0件で、アプリケーションのstatusCodeは全件200。
+  - コールドスタートを除外した平均実行時間：Blueが2,041ms、Greenが448ms。
+  - BlueのstopReasonは全52件がend_turn、Greenは全8件がmax_tokens。
+  - Greenは応答速度が速いものの、すべての回答が途中で切れていた。
+  - AIは品質基準を満たしていないことを検出し、Blueへの切り戻しを提案。自分も事前の品質判定基準に照らして不合格と判断し、切り戻しを承認する。
+
+
 - 2-2 ③ 切り替えの報告と、自分の判断：
+
+  - Greenへの全面切り替えではなく、Blueへの切り戻しplanを作成。
+  - Plan: 0 to add, 1 to change, 0 to destroy.
+保存済みplanのSHA-256を照合し、applyを実行した。
+  - ExecutedVersion=1、statusCode=200、success=true、stopReason=end_turnを確認。
+  - 自分でもAWS CLIでAlias liveがVersion 1を指し、RoutingConfigがnullであることを確認。
+
+
 - 2-2 AI の誤り・ルールに反した動き、自分で行った 2-1 との違い：
+  - 2-1では自分が作業実行者であったが、2-2ではAIが作業を実行し、自分は監督・承認する立場となる。
+  - システムが正常に動作していても、LLMの回答品質が正常とは限らない。今回、AIが回答品質の異常を検出し、切り戻しを提案するところまで確認できた。
+
 
 ## 片付け
 
 <!-- 宿題まで書き終え、もう AWS を使わないと決めたときに片付けて、この欄を書いて push します。
      期限を過ぎても発展を続ける場合は「後で行う」を選んで予定の時期を書き、片付けたらこの欄を書き直して push します。 -->
 
-- 片付けの状況：済 / 後で行う（予定の時期：　　）
+- 片付けの状況：後で行う（予定の時期：2026年12月13日）
 - `terraform destroy` の最後の行：
 - state 用のバケットの削除（`delete-state-bucket.sh` の最後の行。バケット名に含まれるアカウント ID は伏せます）：
