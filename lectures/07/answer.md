@@ -85,7 +85,7 @@ CloudWatchのログから、トークン数、実行時間、メモリ使用量�
 
 <!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
 
-- どこまで進んだか：実装
+- どこまで進んだか：発展1
 
 - やったこと：
   Terraformを用いてAWS上にAIチャットアプリを構築し、
@@ -221,11 +221,86 @@ CloudWatchのログから、トークン数、実行時間、メモリ使用量�
 <!-- 発展1 まで進んだら書きます。API キーは書きません。 -->
 
 - 接続先と、使ったモデル：
+  - Google Gemini API
+  - モデル：`gemini-3.5-flash-lite`
+  - AWS LambdaからHTTPSによるREST API接続。
+  - Python標準ライブラリの `urllib.request`、`urllib.error` を使用
+  - 既存のBedrockの処理を残し、環境変数 `MODEL_ID` によってBedrockとGeminiの接続先を切り替え。
+
+
 - API の仕様（認証・リクエストとレスポンスの形）：
+
+  - 認証：HTTPヘッダーの `x-goog-api-key` にAPIキーを設定。
+  - HTTPメソッド：POST
+  - エンドポイント：`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent`
+  - Content-Type：`application/json`
+  - リクエスト：`contents`、`role`、`parts`、`generationConfig` で構成。
+  - Bedrockでは会話履歴の応答側のroleが `assistant` であるのに対し、Geminiでは `model` となるため、変換処理を実装。
+   - 生成パラメータは `maxOutputTokens=512`、`temperature=0.7`、`topP=0.9` とする。
+  - レスポンス：`candidates[0].content.parts` から回答テキストを取得。`usageMetadata` からトークン使用量を取得。
+
 - API キーの渡し方：
+  - Codespacesの環境変数を使用してGemini APIの単体動作確認を行う。
+  - AWS上ではSecrets ManagerにAPIキーを保存し、Lambdaから取得する。
+  - Terraformで `GEMINI_SECRET_ARN` をLambdaの環境変数に追加。
+  - IAMポリシーは、対象となるシークレットに対する `secretsmanager:GetSecretValue` のみに限定。
+
 - 観測した失敗と、その原因・修正の根拠：
+  - Gemini APIへの接続およびチャットアプリの動作検証では、APIエラーは観測されなかった。
+
 - 動作の結果（Lambda のログなど）：
+
+  - Terraformによるデプロイ結果：
+    `Plan: 1 to add, 1 to change, 0 to destroy.`
+    `Apply complete! Resources: 1 added, 1 changed, 0 destroyed.`
+
+  - 使用モデルのログ：
+    `Using model: gemini-3.5-flash-lite`
+
+  - 1回目の質問：「Physical AIとは何ですか？ 100文字程度で説明してください。」
+  - 2回目の質問：「先ほどの説明を踏まえて、製造業での具体的な活用事例を3つ挙げてください。」
+  - 会話をクリアせずに2回目の質問を行い、会話履歴を含めた応答が正常に得られることを確認。
+
+  | 測定項目 | 1回目 | 2回目 |
+  |---|---:|---:|
+  | 入力トークン数 | 17 | 99 |
+  | 出力トークン数 | 61 | 157 |
+  | 合計トークン数 | 78 | 256 |
+  | Duration（ms） | 3109.08 | 1044.74 |
+  | Billed Duration（ms） | 3448 | 1045 |
+  | Memory Size（MB） | 128 | 128 |
+  | Max Memory Used（MB） | 91 | 91 |
+  | Init Duration（ms） | 338.54 | 記録なし |
+
+  - 2回目の質問では入力トークン数が17から99に増加し、回答内容と併せて会話履歴が引き継がれていることを確認。
+  - 2回目は同じLambda実行環境が再利用され、実行時間が約3.11秒から約1.04秒に短縮。
+  - Lambda実行環境の再利用とAPIキーのキャッシュが短縮に寄与した可能性。
+  - AWS外部のLLMであるGeminiを、既存のチャットアプリのフロントエンドや認証機構を変更することなく利用できることを確認。
+
 - 元に戻した結果（発展2 に進む場合。plan の最後の行と、ログの `Using model:`）：
+  - 戻しは2段階で実施。
+
+  **第1段階：モデルIDによる戻し**
+  - Pythonコードを変更せず、環境変数 `MODEL_ID` のみをNova Liteに変更。
+    `Plan: 0 to add, 1 to change, 0 to destroy.`
+    `Apply complete! Resources: 0 added, 1 changed, 0 destroyed.`
+    `Using model: us.amazon.nova-lite-v1:0`
+  - Lambdaの更新時間は7秒であり、Nova Liteによる正常な回答を確認。
+
+  **第2段階：発展1実施前の構成への復元**
+  - Gemini対応のPythonコードおよびTerraformの変更内容を差分ファイルとしてバックアップ。
+  - バックアップの検証後、ローカルソースコードを復元。
+  - Terraform planによって、Gemini用IAMポリシー1件の削除、Lambdaのソースコード復元およびGemini用環境変数の削除のみが行われることを確認。
+  - Lambdaの `source_code_hash` が元の値に戻ることも確認
+    `Plan: 0 to add, 1 to change, 1 to destroy.`
+    `Apply complete! Resources: 0 added, 1 changed, 1 destroyed.`
+    `Using model: us.amazon.nova-lite-v1:0`
+
+  - 復元後、同じ質問を送信し、正常な回答が得られることを確認。
+  - 復元後の入力トークン数は16、出力トークン数は105、合計トークン数は121、Durationは2823.08ms、Billed Durationは3156ms、最大使用メモリは90MBであった。
+
+
+
 
 ### 発展2 の記録
 
